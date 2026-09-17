@@ -139,3 +139,7 @@ dbt/version.py
 
 # Mise local overrides
 mise.local.toml
+
+# Pi agent internal directory
+.pi/
+.pi
