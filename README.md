@@ -140,7 +140,7 @@ Arguments can be passed to tasks: `mise run nox -- -s test:unit`
 
 See @mise.toml [env] section for environment variables with default values.
 
-- `.env` - Local overrides (gitignored)
+- `.env` - Local defaults (gitignored); a variable exported by `mise`, the shell or CI wins over the same key
 - Required environment variables (`DBT_DSN`, `DBT_USER`, `DBT_PASS`, etc. as described in @mise.toml)
 - `mise.local.toml` - Developer-specific mise overrides (gitignored)
 
@@ -148,7 +148,25 @@ See @mise.toml [env] section for environment variables with default values.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DBT_CONN_POOL_SIZE` | 5 | Number of connections to pre-initialize in the pool for improved test performance |
+| `DBT_CONN_POOL_SIZE` | 5 | Total number of database connections the functional suite pre-warms across all pytest-xdist workers (see below) |
+
+#### Parallel test runs and the connection pre-warm budget
+
+The functional suite pre-warms database connections to shorten test runtime.
+`DBT_CONN_POOL_SIZE` is a **total budget for the whole run**, not a per-worker
+size: the suite splits it across the pytest-xdist workers, giving the remainder
+to the lowest worker indices, and clamps the total to 128 sessions. A total
+budget keeps the run below the test database's session cap (about 248) no matter
+how many workers `-n8` (the nox default) starts. With the default budget of 5
+and `-n8`, five workers pre-warm one connection each and three pre-warm none;
+workers without a pre-warmed connection still open connections lazily on demand.
+This repository's `mise.toml` sets the budget to 64, which gives each of eight
+workers the 8 connections its profile `threads` value can use.
+
+Values exported by the shell, by `mise` or by CI take precedence over `.env`,
+because `python-dotenv` never overrides an existing variable. When `.env` and the
+exported value differ, the test session prints a warning naming both values, so a
+`.env` value cannot silently appear to be in effect.
 
 ### Docker SSH Tunnel
 

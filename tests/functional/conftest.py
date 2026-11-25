@@ -9,6 +9,7 @@ from dbt.adapters.exasol.connections import (
     ExasolConnectionManager,
     ExasolCredentials,
 )
+from tests.support.pool_budget import plan_prewarm
 
 
 def _setup_test_roles(dsn: str, user: str, password: str) -> None:
@@ -66,8 +67,14 @@ def _setup_test_roles(dsn: str, user: str, password: str) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_connection_pool():
-    """Initialize connection pool at start of functional test session."""
-    pool_size = int(os.getenv("DBT_CONN_POOL_SIZE", "5"))
+    """Pre-warm this worker's share of the total connection pre-warm budget.
+
+    ``DBT_CONN_POOL_SIZE`` bounds the sessions pre-warmed by the whole run, not by
+    each pytest-xdist worker, so the budget is split across the workers.
+    """
+    plan = plan_prewarm()
+    print(f"ℹ {plan.describe()}")
+    pool_size = plan.per_worker
 
     # Create credentials from environment variables
     dsn = os.getenv("DBT_DSN", "localhost:8563")

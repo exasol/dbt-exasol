@@ -3,9 +3,12 @@
 import os
 
 import pytest
-from dotenv import load_dotenv
 
-load_dotenv()
+from tests.support.env_file import load_env_file
+
+# Load the repository .env, reporting any value an exported variable shadows so
+# the effective test configuration cannot silently differ from the file.
+load_env_file()
 
 pytest_plugins = ["dbt.tests.fixtures.project"]
 

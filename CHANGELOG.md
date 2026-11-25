@@ -20,6 +20,21 @@ A bugfix release.
   `validate_server_certificate`, `protocol_version`, `row_separator` and
   `timestamp_format` — so a handle is never reused across differing session
   configuration.
+- **The functional suite's connection pre-warm no longer overruns the database
+  session cap under `-n8`** ([#240](https://github.com/exasol/dbt-exasol/issues/240)).
+  `DBT_CONN_POOL_SIZE` was read as a per-worker size, so `-n8` with a value of 32
+  pre-warmed 256 sessions before the first test ran and crossed the Exasol
+  database's cap of about 248 sessions. The variable is now a **total budget for
+  the whole run**: the suite splits it across the pytest-xdist workers, gives the
+  remainder to the lowest worker indices, and clamps the total to 128 sessions.
+  Workers beyond the budget pre-warm nothing and open connections lazily, as
+  before. `DBT_CONN_POOL_SIZE=0` disables the pre-warm, and an unusable value falls
+  back to the default of 5 with a warning instead of raising `ValueError`.
+- **A `.env` value an exported variable shadows is now reported.** `load_dotenv()`
+  never overrides a variable that is already set, so a `DBT_CONN_POOL_SIZE` (or any
+  other setting) in `.env` could silently be ignored while appearing to be in
+  effect. The test session now prints a warning naming both values. The exported
+  value stays authoritative; the diagnostic only makes the discrepancy visible.
 
 ## 1.12.3 — bugfixes and pyexasol update
 

@@ -29,7 +29,10 @@ DBT_TEST_USER_3 = { required = "Test role 3 name" }
 EXASOL_RELEASE = { required = "Exasol major version (e.g., '8')" }
 
 # Connection pooling configuration
-DBT_CONN_POOL_SIZE = "32"
+# Total pre-warm budget for the functional suite, split across pytest-xdist
+# workers: 64 with the default -n8 gives each worker the 8 connections its
+# profile threads can use.
+DBT_CONN_POOL_SIZE = "64"
 
 # Disable dbt telemetry for faster test runs
 DBT_SEND_ANONYMOUS_USAGE_STATS = "false"

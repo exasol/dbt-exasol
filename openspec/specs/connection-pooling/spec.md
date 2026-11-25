@@ -18,10 +18,17 @@ The adapter SHALL maintain a global connection pool with thread-safe locking tha
 #### Scenario: Pool key generation
 - **GIVEN** an `ExasolCredentials` instance
 - **WHEN** `_get_pool_key(credentials)` is called
-- **THEN** it SHALL return a consistent hash based on `(dsn, user, database, schema)`
+- **THEN** it SHALL return a consistent hash over the fields that shape a live handle: the authentication identity, `dsn`, `database`, the timeouts, `compression`, `encryption`, `validate_server_certificate`, `protocol_version`, `row_separator` and `timestamp_format`
+- **AND** `schema` SHALL NOT be part of the key, because dbt fully qualifies every relation and the manager never relies on the session's current schema
+
+#### Scenario: Credentials differing only by schema share a pool entry
+- **GIVEN** two `ExasolCredentials` instances with identical `dsn`, `user`, `database` and session settings but different `schema`
+- **WHEN** `_get_pool_key()` is called on each
+- **THEN** both calls SHALL return the same key
+- **AND** a run that touches many throwaway schemas SHALL NOT grow the pool per schema
 
 #### Scenario: Same credentials produce same key
-- **GIVEN** two `ExasolCredentials` instances with identical `dsn`, `user`, `database`, and `schema`
+- **GIVEN** two `ExasolCredentials` instances with identical `dsn`, `user`, `database`, `schema`, and session settings
 - **WHEN** `_get_pool_key()` is called on each
 - **THEN** both calls SHALL return the same key
 
@@ -120,15 +127,82 @@ The adapter SHALL provide an `initialize_pool(credentials, size)` method to pre-
 - **AND** the pool lock SHALL be used when adding connections
 - **AND** standard connection checkout (`open`) SHALL be bypassed to guarantee newly allocated handles
 
-#### Scenario: Pool size from environment variable
-- **GIVEN** the environment variable `DBT_CONN_POOL_SIZE` is set to "3"
-- **WHEN** the test fixture reads the pool size
-- **THEN** it SHALL use 3 as the pool size
+#### Scenario: Initialize pool with size zero
+- **GIVEN** valid credentials and a pool size of 0
+- **WHEN** `initialize_pool(credentials, size=0)` is called
+- **THEN** no connection SHALL be created
+- **AND** no connection SHALL be left open
 
-#### Scenario: Default pool size
-- **GIVEN** the environment variable `DBT_CONN_POOL_SIZE` is not set
-- **WHEN** the test fixture reads the pool size
-- **THEN** it SHALL use 5 as the default pool size
+### Requirement: Parallel Test Pre-warm Budget
+
+The functional test suite SHALL treat `DBT_CONN_POOL_SIZE` as a total pre-warm budget for the whole test run, not as a per-worker size, because every pytest-xdist worker runs its own process with its own adapter pool and pre-warming the configured size in each worker multiplies the number of sessions by the worker count. The suite SHALL split the budget across the workers, SHALL keep the sum of all worker shares at or below 128 sessions, and SHALL report the effective per-worker share in the test log.
+
+#### Scenario: Budget is split across xdist workers
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set to "32"
+- **AND** pytest-xdist runs 8 workers
+- **WHEN** the functional suite pre-warms the pool
+- **THEN** the workers' shares SHALL sum to 32
+- **AND** each of the first eight workers SHALL pre-warm 4 connections
+
+#### Scenario: Remainder goes to the lowest worker indices
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set to "20"
+- **AND** pytest-xdist runs 8 workers
+- **WHEN** the functional suite pre-warms the pool
+- **THEN** workers 0 to 3 SHALL pre-warm 3 connections each
+- **AND** workers 4 to 7 SHALL pre-warm 2 connections each
+
+#### Scenario: Budget smaller than the worker count
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set to "5"
+- **AND** pytest-xdist runs 8 workers
+- **WHEN** the functional suite pre-warms the pool
+- **THEN** workers 0 to 4 SHALL pre-warm 1 connection each
+- **AND** workers 5 to 7 SHALL pre-warm nothing
+- **AND** those workers SHALL still acquire connections on demand during the tests
+
+#### Scenario: Total budget is clamped to a safe ceiling
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set above 128
+- **WHEN** the functional suite reads the budget
+- **THEN** the total budget SHALL be clamped to 128
+- **AND** a warning SHALL be printed
+- **AND** the pre-warmed sessions of all workers together SHALL stay below the database session cap
+
+#### Scenario: Pre-warm can be disabled
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set to "0" or a negative value
+- **WHEN** the functional suite pre-warms the pool
+- **THEN** no connection SHALL be pre-warmed
+
+#### Scenario: Unusable budget value falls back to the default
+- **GIVEN** `DBT_CONN_POOL_SIZE` is set to a non-integer value
+- **WHEN** the functional suite reads the budget
+- **THEN** it SHALL use the default of 5
+- **AND** a warning SHALL be printed instead of raising an error
+
+#### Scenario: Serial runs use the whole budget
+- **GIVEN** pytest-xdist is not in use
+- **WHEN** the functional suite pre-warms the pool
+- **THEN** the single process SHALL pre-warm the whole budget
+
+### Requirement: Test Environment File Precedence
+
+The test session SHALL load the repository `.env` file and SHALL print a diagnostic for every `.env` entry that an already-exported environment variable overrides with a different value. The exported value SHALL remain authoritative, because `python-dotenv` does not override existing variables. Entries whose exported value equals the file value, and entries without a value in the file, SHALL NOT produce a diagnostic. The diagnostic SHALL name the key, SHALL redact the value of a key that marks a credential (`PASS`, `SECRET`, `TOKEN`, `KEY` or `CREDENTIAL` in the key), and SHALL be printed by the controller process only, not repeated by each pytest-xdist worker.
+
+#### Scenario: Shadowed value is reported
+- **GIVEN** `.env` contains `DBT_CONN_POOL_SIZE=32`
+- **AND** the process environment exports `DBT_CONN_POOL_SIZE=20`
+- **WHEN** the test session loads `.env`
+- **THEN** a warning SHALL name the key, the ignored file value, and the exported value
+- **AND** the effective pool budget SHALL be 20
+
+#### Scenario: Matching value is silent
+- **GIVEN** `.env` and the process environment both set `DBT_CONN_POOL_SIZE=32`
+- **WHEN** the test session loads `.env`
+- **THEN** no warning SHALL be printed
+
+#### Scenario: Credential values are redacted
+- **GIVEN** `.env` contains a password that differs from the exported `DBT_PASS`
+- **WHEN** the test session loads `.env`
+- **THEN** the warning SHALL name `DBT_PASS`
+- **AND** neither the file value nor the exported value SHALL appear in the output
 
 ### Requirement: Thread-Safe Pool Cleanup
 

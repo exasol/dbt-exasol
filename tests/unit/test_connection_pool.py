@@ -551,6 +551,20 @@ class TestConnectionPool(unittest.TestCase):
         # No new connections should have been created
         mock_create.assert_not_called()
 
+    @patch.object(ExasolConnectionManager, "_create_connection")
+    def test_initialize_pool_with_size_zero_warms_nothing(self, mock_create):
+        """A zero budget pre-warms no connections and leaves the pool empty.
+
+        Workers that receive a zero share of the suite-wide pre-warm budget take
+        this path and acquire connections lazily, like any other caller.
+        """
+        ExasolConnectionManager._pool_sizes[self.pool_key] = 4
+
+        ExasolConnectionManager.initialize_pool(self.credentials, size=0)
+
+        mock_create.assert_not_called()
+        self.assertEqual(ExasolConnectionManager._get_pool().get(self.pool_key, []), [])
+
     # ------------------------------------------------------------------
     # open() uses pool (unchanged behaviour)
     # ------------------------------------------------------------------
