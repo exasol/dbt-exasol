@@ -132,12 +132,9 @@ publish step.
   step now runs `gh run list --workflow ci.yml --event push --commit "$HEAD_SHA" --limit 1` and requires
   `success`. As a consequence the tag must be pushed after CI is green on that commit, and the commit must
   have a `push`-triggered CI run (a tag on a commit never pushed to `master` fails the gate with `missing`).
-  `PYPI_TOKEN` now reaches `uv publish` through `env:` instead of an inline expression. The CI workflow is
-  currently `disabled_manually` on GitHub, so re-enable it before the next tag; otherwise the gate fails
-  with `ci_conclusion=missing`.
+  `PYPI_TOKEN` now reaches `uv publish` through `env:` instead of an inline expression.
 
 - The integration test suite was not run locally because Docker in this sandbox points at an
   unreachable remote SSH host.
-- On GitHub (`exasol/dbt-exasol`), the `CI` workflow is currently `disabled_manually` in GitHub
-  Actions; re-enabling it will run both online `nox -s workflow:audit` and the integration matrix
-  against PR #273.
+- On GitHub (`exasol/dbt-exasol`), the `CI` workflow is active; CI runs both online
+  `nox -s workflow:audit` and the integration matrix against PR #273.
