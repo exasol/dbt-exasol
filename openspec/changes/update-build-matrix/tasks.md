@@ -35,7 +35,7 @@ Group E: 6.1, 6.2, 6.3 — orchestrator verification
 
 ## 5. CI/CD Workflow Pipeline Updates
 
-- [x] 5.1 Update `.github/workflows/ci.yml` `setup` job to use `matrix:generate` with singular keys and fast PR matrix branching, and revert the `workflow_dispatch` inputs `python-version` and `db-version` from `type: choice` to plain strings (hardcoded options go stale; the env indirection already satisfies zizmor)
+- [x] 5.1 Update `.github/workflows/ci.yml` `setup` job to use `matrix:generate` with singular keys and fast matrix branching, and revert the `workflow_dispatch` inputs `python-version` and `db-version` from `type: choice` to plain strings (hardcoded options go stale; the env indirection already satisfies zizmor)
 - [x] 5.2 Update `checks` job in `ci.yml` to use `matrix.python_version`, run `workflow:audit`, and remove `.lint.txt` upload
 - [x] 5.3 Update `integration` job in `ci.yml` to consume `matrix.python_version` and `matrix.exasol_version`, forwarding `--db-version ${{ matrix.exasol_version }}`
 - [x] 5.4 Update `report` job artifact download/combine globs to match multi-dimensional integration coverage names

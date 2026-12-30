@@ -26,6 +26,14 @@ from dbt_common.exceptions import (
 import dbt.adapters.exasol as exasol_adapter
 from dbt.adapters.exasol import ExasolAdapter
 from dbt.adapters.exasol import __version__ as exasol_version
+from dbt.adapters.exasol.__version__ import (
+    DISTRIBUTION_NAME,
+    UNKNOWN_VERSION,
+)
+
+ADAPTER_PACKAGE = "dbt.adapters.exasol"
+LEGACY_VERSION_MODULE = "dbt.adapters.exasol.version"
+VERSION_MODULE = "dbt.adapters.exasol.__version__"
 
 
 class TestIsValidIdentifier(unittest.TestCase):
@@ -898,8 +906,8 @@ class TestVersion(unittest.TestCase):
 
     def test_version_matches_package_metadata(self):
         """The exported __version__ must match the version declared in pyproject.toml."""
-        self.assertEqual(version("dbt-exasol"), exasol_version)
-        self.assertNotEqual("unknown", exasol_version)
+        self.assertEqual(version(DISTRIBUTION_NAME), exasol_version)
+        self.assertNotEqual(UNKNOWN_VERSION, exasol_version)
 
     def test_version_module_satisfies_dbt_adapter_contract(self):
         """dbt-core imports this module dynamically and reads its ``.version`` attribute.
@@ -911,13 +919,13 @@ class TestVersion(unittest.TestCase):
         The package exports the version as a string, and importing the submodule
         afterwards must not overwrite that export.
         """
-        adapter_package = importlib.import_module("dbt.adapters.exasol")
-        module = importlib.import_module("dbt.adapters.exasol.__version__")
+        adapter_package = importlib.import_module(ADAPTER_PACKAGE)
+        module = importlib.import_module(VERSION_MODULE)
 
         self.assertIsInstance(module, types.ModuleType)
         self.assertEqual(module.version, exasol_version)
         self.assertEqual(module.VERSION, exasol_version)
-        self.assertIs(sys.modules["dbt.adapters.exasol.__version__"], module)
+        self.assertIs(sys.modules[VERSION_MODULE], module)
 
         self.assertIsInstance(adapter_package.__version__, str)
         self.assertEqual(adapter_package.__version__, exasol_version)
@@ -925,20 +933,19 @@ class TestVersion(unittest.TestCase):
     def test_no_legacy_version_module(self):
         """The generated version.py module was removed in favour of package metadata."""
         with self.assertRaises(ModuleNotFoundError):
-            importlib.import_module("dbt.adapters.exasol.version")
+            importlib.import_module(LEGACY_VERSION_MODULE)
 
     def test_unknown_fallback_when_package_metadata_is_missing(self):
         """Uninstalled metadata falls back to "unknown" without touching the package."""
-        version_module = importlib.import_module("dbt.adapters.exasol.__version__")
+        version_module = importlib.import_module(VERSION_MODULE)
 
         with patch.object(
             version_module,
             "_distribution_version",
-            side_effect=PackageNotFoundError("dbt-exasol"),
+            side_effect=PackageNotFoundError(DISTRIBUTION_NAME),
         ):
-            self.assertEqual(version_module._resolve_version(), "unknown")
+            self.assertEqual(version_module._resolve_version(), UNKNOWN_VERSION)
 
-        # The in-process module was not affected by the patched lookup above.
         self.assertEqual(exasol_adapter.__version__, exasol_version)
 
 

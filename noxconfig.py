@@ -1,3 +1,5 @@
+"""Nox project configuration and Exasol test database lifecycle hooks."""
+
 from __future__ import annotations
 
 import os
@@ -57,23 +59,26 @@ def stop_test_db(session: Session) -> None:
 
 
 class StartDB:
+    """Nox plugin hook starting the Exasol container before integration tests."""
+
     @hookimpl
     def pre_integration_tests_hook(self, session, config, context):
         port = context.get("port", DEFAULT_PORT)
-        # Override the default 7.1.9 from toolbox if not explicitly set
-        db_version = context.get("db_version")
-        if db_version == "7.1.9":  # toolbox default
-            db_version = DEFAULT_DB_VERSION
+        db_version = context.get("db_version") or DEFAULT_DB_VERSION
         start_test_db(session=session, port=port, db_version=db_version)
 
 
 class StopDB:
+    """Nox plugin hook stopping the Exasol container after integration tests."""
+
     @hookimpl
     def post_integration_tests_hook(self, session, config, context):
         stop_test_db(session=session)
 
 
 class Config(BaseConfig):
+    """Project configuration extending exasol-toolbox BaseConfig."""
+
     @computed_field  # type: ignore[misc]
     @property
     def source_code_path(self) -> Path:
@@ -101,11 +106,10 @@ class Config(BaseConfig):
     @property
     def python_version(self) -> tuple[str, ...]:
         """
-        Singular alias for the ``python_versions`` configuration field.
+        Matrix dimension key serialized by ``nox -s matrix:generate``.
 
-        ``nox -s matrix:generate -- python_version`` emits this key, so the
-        GitHub Actions matrix can be referenced as ``matrix.python_version`` and
-        job names stay readable.
+        Exposes ``python_versions`` under the singular JSON key
+        ``python_version`` expected by GitHub Actions matrix expressions.
         """
         return self.python_versions
 
@@ -113,11 +117,10 @@ class Config(BaseConfig):
     @property
     def exasol_version(self) -> tuple[str, ...]:
         """
-        Singular alias for the ``exasol_versions`` configuration field.
+        Matrix dimension key serialized by ``nox -s matrix:generate``.
 
-        ``nox -s matrix:generate -- python_version exasol_version`` emits this
-        key, so the integration matrix can be referenced as
-        ``matrix.exasol_version`` and job names stay readable.
+        Exposes ``exasol_versions`` under the singular JSON key
+        ``exasol_version`` expected by GitHub Actions matrix expressions.
         """
         return self.exasol_versions
 

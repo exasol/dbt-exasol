@@ -2,34 +2,19 @@
 
 ### Requirement: Continuous Integration
 
-The CI workflow SHALL run automated checks on every pull request to the main branch.
-
-The workflow SHALL execute the following checks in order:
-1. Code format validation using `nox -s format:check`
-2. Code linting using `nox -s lint:code`
-3. Security linting using `nox -s lint:security`
-4. Type checking using `nox -s lint:typing`
-5. Workflow security auditing using `nox -s workflow:audit`
-6. Deprecation auditing using `nox -s lint:deprecations`
-7. Unit tests with coverage using `nox -s test:unit -- --coverage`
-
-The workflow SHALL fail if any check fails.
-
-The workflow SHALL dynamically derive runtime matrices from `noxconfig.py` using `nox -s matrix:generate`.
-
-The workflow SHALL support testing across supported Python versions (3.11, 3.12, 3.13, and 3.14).
+The CI workflow SHALL run automated checks on every pull request and push to the main branch, dynamically deriving runtime matrices from `noxconfig.py` via `nox -s matrix:generate` across Python 3.11, 3.12, 3.13, and 3.14, and failing if any check fails.
 
 #### Scenario: PR triggers CI checks
 
 - **WHEN** a pull request is opened or updated against the main branch
-- **THEN** the CI workflow runs format, lint, security, typing, workflow security audit, deprecation, and unit test checks
-- **AND** the integration test job runs against a single fast matrix combination (Python 3.14, Exasol 8.29.13)
-- **AND** the PR status reflects pass/fail of all checks
+- **THEN** the CI workflow executes `nox -s format:check`, `nox -s lint:code`, `nox -s lint:security`, `nox -s lint:typing`, `nox -s workflow:audit`, `nox -s lint:deprecations`, and `nox -s test:unit -- --coverage` in order
+- **AND** the integration test job runs against the Fast Matrix combination (Python 3.14, Exasol 8.29.13)
+- **AND** the pull request status reflects pass or fail of all checks
 
 #### Scenario: Push to main triggers CI
 
 - **WHEN** a commit is pushed directly to the main branch
-- **THEN** the CI workflow runs all checks to validate the branch state across the full matrix combinations
+- **THEN** the CI workflow runs all checks across the Full Matrix combinations
 
 #### Scenario: Python matrix derived from noxconfig
 
@@ -39,39 +24,43 @@ The workflow SHALL support testing across supported Python versions (3.11, 3.12,
 
 ### Requirement: Artifact Uploads
 
-The CI workflow SHALL upload test artifacts for debugging and audit purposes.
-
-The workflow SHALL upload:
-- Coverage reports (`.coverage`) for each Python version in the test matrix
-- Lint results (`.lint.json`)
-- Security scan results (`.security.json`)
-
-Artifacts SHALL be retained for 30 days.
+The CI workflow SHALL upload coverage (`.coverage`), lint (`.lint.json`), and security (`.security.json`) artifacts for debugging and audit purposes, retaining them for 30 days.
 
 #### Scenario: Coverage report uploaded
 
 - **WHEN** the CI workflow completes unit tests with coverage
-- **THEN** the coverage file is uploaded as an artifact
-- **AND** the artifact is associated with the Python version matrix job
+- **THEN** the `.coverage`, `.lint.json`, and `.security.json` files are uploaded as artifacts
+- **AND** each artifact is associated with the Python version matrix job
 
 #### Scenario: Artifact retention policy
 
-- **WHEN** coverage artifacts are uploaded
+- **WHEN** check artifacts are uploaded
 - **THEN** they are automatically deleted after 30 days
 - **AND** storage costs are minimized
 
+### Requirement: Tag-Triggered Release
+
+The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify that the latest CI run for each triggered workflow on the tagged commit succeeded, build and publish the package via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes.
+
+#### Scenario: Version tag triggers release
+
+- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest CI run for every `push` or `pull_request` workflow on that commit succeeded
+- **THEN** the package is built without shared CI caches and published to PyPI
+- **AND** a GitHub Release is created with the tag name and attached build artifacts
+
+#### Scenario: Superseded cancelled CI run does not block release
+
+- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer run of that workflow on the same commit succeeded
+- **THEN** the release CI verification gate evaluates the latest run per workflow and allows the release to proceed
+
+#### Scenario: Non-version tag does not trigger release
+
+- **WHEN** a tag not matching the version pattern is pushed (e.g., `test-tag`)
+- **THEN** the release workflow does not run
+
 ### Requirement: Local CI Testing
 
-The mise environment SHALL provide tasks that delegate to nox sessions for consistent local/CI behavior.
-
-mise SHALL provide the following tasks:
-- `lint` - Run linters via `nox -s lint:code lint:security`
-- `format` - Auto-fix formatting via `nox -s format:fix`
-- `format-check` - Check formatting via `nox -s format:check`
-- `test` - Run all tests with coverage via `nox -s test:coverage`
-- `test:unit` - Run unit tests via `nox -s test:unit`
-- `test:integration` - Run integration tests via `nox -s test:integration`
-- `check` - Run all checks via `nox -s format:check lint:code lint:security lint:typing workflow:audit`
+The mise environment SHALL provide tasks (`lint`, `format`, `format-check`, `workflow-audit`, `test`, `test:unit`, `test:integration`, and `check`) that delegate to nox sessions for consistent local and CI behavior.
 
 #### Scenario: Developer runs lint locally
 
@@ -79,38 +68,33 @@ mise SHALL provide the following tasks:
 - **THEN** `nox -s lint:code lint:security` executes
 - **AND** the developer sees the same results as CI
 
+#### Scenario: Developer runs workflow audit locally
+
+- **WHEN** a developer runs `mise run workflow-audit`
+- **THEN** `nox -s workflow:audit` audits `.github/workflows` against `.zizmor.yml`
+
 #### Scenario: Developer runs full check locally
 
 - **WHEN** a developer runs `mise run check`
-- **THEN** format, lint, security, typing, and workflow audit checks execute
+- **THEN** `nox -s format:check lint:code lint:security lint:typing workflow:audit lint:deprecations` executes
 - **AND** the developer gets comprehensive feedback before pushing
 
 ## ADDED Requirements
 
 ### Requirement: Multi-Dimensional Integration Testing
 
-The CI workflow SHALL run integration tests across a multi-dimensional matrix combining Python versions and Exasol DB image versions.
-
-The workflow SHALL:
-1. Dynamically generate the integration matrix using `nox -s matrix:generate -- python_version exasol_version`.
-2. Pass `--db-version <version>` to `nox -s test:integration` for each matrix dimension.
-3. Automatically start and stop the corresponding Exasol container version via pre/post integration test hooks.
+The CI workflow SHALL run integration tests across a multi-dimensional matrix combining Python versions and Exasol database image versions generated via `nox -s matrix:generate -- python_version exasol_version`.
 
 #### Scenario: Integration test runs against specific Exasol DB version
 
 - **WHEN** an integration matrix job runs with `exasol_version=8.29.13`
 - **THEN** `nox -s test:integration` receives `--db-version 8.29.13`
-- **AND** `itde spawn-test-environment` starts a container with image version `8.29.13`
+- **AND** the pre/post integration test hooks start and stop an Exasol container with image version `8.29.13`
 - **AND** functional tests run against that database
 
 ### Requirement: Workflow Security Configuration
 
-The repository SHALL maintain a `.zizmor.yml` configuration specifying GitHub Actions security policies.
-
-The configuration SHALL:
-1. Allow referential version pinning (`ref-pin`) for trusted action prefixes (`actions/*`, `exasol/*`, `astral-sh/*`, `jdx/*`, `dorny/*`).
-2. Enforce SHA hash pinning (`hash-pin`) for all other third-party actions.
-3. Be verifiable locally and in CI using `nox -s workflow:audit`.
+The repository SHALL maintain a `.zizmor.yml` configuration allowing referential pinning (`ref-pin`) for `actions/*`, `exasol/*`, `astral-sh/*`, `jdx/*`, and `dorny/*`, enforcing SHA hash pinning (`hash-pin`) for all other third-party actions, and passing `nox -s workflow:audit`.
 
 #### Scenario: Valid actions pass security audit
 

@@ -14,15 +14,15 @@ on:
       # values are only read through `env:` in the setup job, never expanded
       # into a script, so a free-form input cannot inject into a shell.
       python-version:
-        description: 'Python version, e.g. "3.12" (or "all" for the full matrix)'
+        description: 'Python version (blank for fast matrix default, or "all" for full matrix)'
         type: string
         required: false
-        default: "3.14"
+        default: ""
       db-version:
-        description: "Exasol DB version, e.g. \"8.29.13\" (or \"all\" for every configured version)"
+        description: 'Exasol DB version (blank for fast matrix default, or "all" for all configured versions)'
         type: string
         required: false
-        default: "8.29.13"
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -125,39 +125,35 @@ jobs:
           REQUESTED_PYTHON_VERSION: ${{ inputs.python-version || '' }}
           REQUESTED_DB_VERSION: ${{ inputs.db-version || '' }}
         run: |
-          # Full matrix for nightly schedules, pushes to main/master and
-          # manual dispatches that ask for "all" (or for nothing specific).
-          if [[ "$EVENT_NAME" == "schedule" ]] || \
-             [[ "$EVENT_NAME" == "push" ]] || \
-             [[ "$EVENT_NAME" == "workflow_dispatch" && \
-                "$REQUESTED_PYTHON_VERSION" == "all" && ( -z "$REQUESTED_DB_VERSION" || "$REQUESTED_DB_VERSION" == "all" ) ]]; then
-            matrix="$(mise run nox -- -s matrix:generate -- python_version exasol_version)"
+          matrix="$(mise run nox -- -s matrix:generate -- python_version exasol_version)"
+          if [[ "$EVENT_NAME" == "schedule" ]] || [[ "$EVENT_NAME" == "push" ]]; then
+            target_python="all"
+            target_exasol="all"
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            # Manual dispatch that names one Python and/or one Exasol version:
-            # the generated matrix is trimmed to the requested versions, never
-            # assembled from input text, and an unknown version fails the job.
-            matrix="$(mise run nox -- -s matrix:generate -- python_version exasol_version)"
-            matrix="$(echo "$matrix" | jq -c \
-              --arg python "$REQUESTED_PYTHON_VERSION" \
-              --arg exasol "$REQUESTED_DB_VERSION" \
-              'def keep($v): ($v == "" or $v == "all") or (. == $v);
-               .python_version |= map(select(keep($python)))
-               | .exasol_version |= map(select(keep($exasol)))
-               | if (.python_version | length) > 0 and (.exasol_version | length) > 0 then .
-                 else error("requested python-version \($python) / db-version \($exasol) is not in the matrix generated from noxconfig.py")
-                 end')" || exit 1
+            target_python="${REQUESTED_PYTHON_VERSION:-$FAST_PYTHON_VERSION}"
+            if [[ "$target_python" == "all" && -z "$REQUESTED_DB_VERSION" ]]; then
+              target_exasol="all"
+            else
+              target_exasol="${REQUESTED_DB_VERSION:-$FAST_EXASOL_VERSION}"
+            fi
           else
-            # Pull requests (and anything else): single combination from the
-            # generated matrix for fast feedback. Dispatch inputs are ignored.
-            matrix="$(mise run nox -- -s matrix:generate -- python_version exasol_version)"
-            matrix="$(echo "$matrix" | jq -c \
-              --arg python "$FAST_PYTHON_VERSION" \
-              --arg exasol "$FAST_EXASOL_VERSION" \
-              '.python_version |= map(select(. == $python))
-               | .exasol_version |= map(select(. == $exasol))
-               | if (.python_version | length) == 1 and (.exasol_version | length) == 1 then .
-                 else error("fast matrix must select exactly one Python version (\($python)) and one Exasol version (\($exasol))")
-                 end')" || exit 1
+            target_python="$FAST_PYTHON_VERSION"
+            target_exasol="$FAST_EXASOL_VERSION"
+          fi
+
+          if [[ "$target_python" != "all" || "$target_exasol" != "all" ]]; then
+            matrix="$(jq -c \
+              --arg python "$target_python" \
+              --arg exasol "$target_exasol" \
+              'def keep($want): ($want == "all") or (. == $want);
+               def check($list; $want; $label):
+                 if ($want == "all" and ($list | length) > 0) or ($want != "all" and ($list | length) == 1)
+                 then $list
+                 else error("\($label) \($want) is not uniquely matched in noxconfig.py matrix")
+                 end;
+               .python_version = check(.python_version | map(select(keep($python))); $python; "python_version")
+               | .exasol_version = check(.exasol_version | map(select(keep($exasol))); $exasol; "exasol_version")' \
+              <<< "$matrix")" || exit 1
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 

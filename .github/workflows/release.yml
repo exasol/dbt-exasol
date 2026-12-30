@@ -44,12 +44,14 @@ jobs:
         env:
           HEAD_SHA: ${{ github.sha }}
         run: |
-          conclusions="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA" \
-            --jq '[.workflow_runs[] |
-              select(.event == "push" or .event == "pull_request") |
-              (.conclusion // "pending")]')"
-          if ! echo "$conclusions" | jq -e 'length > 0 and all(.[]; . == "success")' >/dev/null; then
-            echo "CI must pass before release: commit=$HEAD_SHA conclusions=$conclusions"
+          latest_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA" \
+            --jq '[.workflow_runs
+              | map(select(.event == "push" or .event == "pull_request"))
+              | group_by(.workflow_id)[]
+              | max_by(.id)
+              | {workflow: .name, id: .id, event: .event, conclusion: (.conclusion // "pending")}]')"
+          if ! jq -e 'length > 0 and all(.[]; .conclusion == "success")' <<< "$latest_runs" >/dev/null; then
+            echo "CI must pass before release: commit=$HEAD_SHA latest_runs=$latest_runs"
             exit 1
           fi
 

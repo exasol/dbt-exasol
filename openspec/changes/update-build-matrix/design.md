@@ -39,14 +39,14 @@ In `noxconfig.py::Config`, expose `@computed_field` properties `python_version` 
 - **Rationale**: `matrix:generate` outputs JSON keys matching field names. Singular keys produce clean GitHub Actions matrix references (`matrix.python_version`, `matrix.exasol_version`) and readable job names.
 - **Alternatives Considered**: Using plural fields throughout GitHub Actions (rejected: clunkier job names such as `Checks (Python-${{ matrix.python_versions }})`).
 
-### Decision 4: Fast PR Matrix vs. Full Nightly Matrix Branching
-In `ci.yml`'s `setup` job, conditionally branch matrix output:
-- Pull Requests: Output a single-version matrix (`{"python_version": ["3.14"], "exasol_version": ["8.29.13"]}`).
-- Nightly Schedule / Push to main / Manual Dispatch: Run `nox -s matrix:generate -- python_version exasol_version`.
-- **Rationale**: Keeps PR feedback fast and avoids consuming unnecessary runner minutes while guaranteeing full compatibility checks before release.
+### Decision 4: Fast Matrix vs. Full Matrix Branching
+In `ci.yml`'s `setup` job, derive all combinations from `nox -s matrix:generate -- python_version exasol_version` and branch matrix selection:
+- Pull Requests (**Fast Matrix**): Trim the generated matrix to a single combination (`{"python_version": ["3.14"], "exasol_version": ["8.29.13"]}`).
+- Schedule / Push to main / Manual `"all"` Dispatch (**Full Matrix**): Emit the complete generated Cartesian product across `python_version` and `exasol_version`.
+- **Rationale**: Keeps pull request feedback fast and avoids consuming unnecessary runner minutes while guaranteeing full compatibility checks before release from a single `noxconfig.py` version source.
 
 ### Decision 5: Package Versioning via `importlib.metadata`
-Delete `dbt/adapters/exasol/version.py`, export `__version__ = version("dbt-exasol")` in `dbt/adapters/exasol/__init__.py`, and remove `version_filepath` from `BaseConfig`.
+Delete `dbt/adapters/exasol/version.py`, resolve `VERSION` and `version` via `importlib.metadata.version("dbt-exasol")` in `dbt/adapters/exasol/__version__.py` (re-exported as `__version__` in `dbt/adapters/exasol/__init__.py`), and remove `version_filepath` from `BaseConfig`.
 - **Rationale**: Aligns with PEP 566 / PEP 621 and PTB 7+ standards. `pyproject.toml` remains the single source of truth for versioning.
 - **Alternatives Considered**: Maintaining a static `version.py` manually (rejected: error-prone and rejected by PTB 7+ checks).
 
