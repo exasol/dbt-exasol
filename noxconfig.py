@@ -87,12 +87,39 @@ class Config(BaseConfig):
 
     @computed_field  # type: ignore[misc]
     @property
-    def version_filepath(self) -> Path:
+    def has_documentation(self) -> bool:
         """
-        Override version file path to avoid shadowing dbt-core's dbt/version.py.
-        Move version.py to dbt/adapters/exasol/ to keep it as part of the adapter.
+        This repository does not build Sphinx documentation from source.
+
+        The documentation is maintained and published outside of this repository,
+        so the PTB's documentation sessions and generated workflow templates do
+        not apply here.
         """
-        return self.root_path / "dbt" / "adapters" / "exasol" / "version.py"
+        return False
+
+    @computed_field  # type: ignore[misc]
+    @property
+    def python_version(self) -> tuple[str, ...]:
+        """
+        Singular alias for the ``python_versions`` configuration field.
+
+        ``nox -s matrix:generate -- python_version`` emits this key, so the
+        GitHub Actions matrix can be referenced as ``matrix.python_version`` and
+        job names stay readable.
+        """
+        return self.python_versions
+
+    @computed_field  # type: ignore[misc]
+    @property
+    def exasol_version(self) -> tuple[str, ...]:
+        """
+        Singular alias for the ``exasol_versions`` configuration field.
+
+        ``nox -s matrix:generate -- python_version exasol_version`` emits this
+        key, so the integration matrix can be referenced as
+        ``matrix.exasol_version`` and job names stay readable.
+        """
+        return self.exasol_versions
 
 
 PROJECT_CONFIG = Config(

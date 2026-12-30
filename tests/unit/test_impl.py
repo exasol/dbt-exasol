@@ -1,6 +1,13 @@
 """Unit tests for ExasolAdapter methods."""
 
+import importlib
+import sys
+import types
 import unittest
+from importlib.metadata import (
+    PackageNotFoundError,
+    version,
+)
 from unittest.mock import (
     Mock,
     patch,
@@ -16,8 +23,9 @@ from dbt_common.exceptions import (
     DbtRuntimeError,
 )
 
+import dbt.adapters.exasol as exasol_adapter
 from dbt.adapters.exasol import ExasolAdapter
-from dbt.adapters.exasol.__version__ import version as exasol_version
+from dbt.adapters.exasol import __version__ as exasol_version
 
 
 class TestIsValidIdentifier(unittest.TestCase):
@@ -888,11 +896,50 @@ class TestVersion(unittest.TestCase):
         """Adapter version starts with 1.12. (catches forgotten version bumps)."""
         self.assertTrue(exasol_version.startswith("1.12."))
 
-    def test_version_module_matches_package_version(self):
-        """Legacy version.py must stay in sync with __version__.py."""
-        from dbt.adapters.exasol.version import VERSION as legacy_version
+    def test_version_matches_package_metadata(self):
+        """The exported __version__ must match the version declared in pyproject.toml."""
+        self.assertEqual(version("dbt-exasol"), exasol_version)
+        self.assertNotEqual("unknown", exasol_version)
 
-        self.assertEqual(legacy_version, exasol_version)
+    def test_version_module_satisfies_dbt_adapter_contract(self):
+        """dbt-core imports this module dynamically and reads its ``.version`` attribute.
+
+        Use the same access path as dbt-core (dbt.adapters.factory._adapter_version,
+        dbt.adapters.base.impl.get_adapter_run_info, dbt.version): import_module().
+        A plain `import dbt.adapters.exasol.__version__ as x` would bind the package
+        attribute (the string) instead of the module once the package is imported.
+        The package exports the version as a string, and importing the submodule
+        afterwards must not overwrite that export.
+        """
+        adapter_package = importlib.import_module("dbt.adapters.exasol")
+        module = importlib.import_module("dbt.adapters.exasol.__version__")
+
+        self.assertIsInstance(module, types.ModuleType)
+        self.assertEqual(module.version, exasol_version)
+        self.assertEqual(module.VERSION, exasol_version)
+        self.assertIs(sys.modules["dbt.adapters.exasol.__version__"], module)
+
+        self.assertIsInstance(adapter_package.__version__, str)
+        self.assertEqual(adapter_package.__version__, exasol_version)
+
+    def test_no_legacy_version_module(self):
+        """The generated version.py module was removed in favour of package metadata."""
+        with self.assertRaises(ModuleNotFoundError):
+            importlib.import_module("dbt.adapters.exasol.version")
+
+    def test_unknown_fallback_when_package_metadata_is_missing(self):
+        """Uninstalled metadata falls back to "unknown" without touching the package."""
+        version_module = importlib.import_module("dbt.adapters.exasol.__version__")
+
+        with patch.object(
+            version_module,
+            "_distribution_version",
+            side_effect=PackageNotFoundError("dbt-exasol"),
+        ):
+            self.assertEqual(version_module._resolve_version(), "unknown")
+
+        # The in-process module was not affected by the patched lookup above.
+        self.assertEqual(exasol_adapter.__version__, exasol_version)
 
 
 if __name__ == "__main__":

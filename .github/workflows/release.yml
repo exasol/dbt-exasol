@@ -9,52 +9,74 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Deny all token permissions by default; the release job grants what it needs.
+permissions: {}
+
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   release:
+    name: Release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: write # create the GitHub release for the tag
+      actions: read # Verify CI Passed queries actions/runs
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
+      # A release must never consume shared CI caches, so caching stays off in
+      # this job: there is no `actions/cache` step and `setup-uv` is told not to
+      # use its built-in cache (`enable-cache: false`, which also keeps zizmor's
+      # `cache-poisoning` audit quiet on this tag-push trigger).
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
-
-      - name: Cache venv
-        uses: actions/cache@v4
         with:
-          path: .venv
-          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-
-      - name: Cache uv
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: uv-cache-${{ runner.os }}
+          enable-cache: false
 
       - name: Build package
         run: uv build
 
       - name: Verify CI Passed
+        env:
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          gh api repos/${{ github.repository }}/actions/runs \
-            --jq '.workflow_runs[] |
-              select(.head_sha == "${{ github.sha }}") |
+          conclusions="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA" \
+            --jq '[.workflow_runs[] |
               select(.event == "push" or .event == "pull_request") |
-              .conclusion' |
-            grep -v failure || { echo "CI must pass before release"; exit 1; }
+              (.conclusion // "pending")]')"
+          if ! echo "$conclusions" | jq -e 'length > 0 and all(.[]; . == "success")' >/dev/null; then
+            echo "CI must pass before release: commit=$HEAD_SHA conclusions=$conclusions"
+            exit 1
+          fi
 
+      # The repository keeps PyPI API-token publishing by explicit decision:
+      # Trusted Publishing (OIDC) is not configured for this project, so the
+      # publish step authenticates with the PYPI_TOKEN repository secret.
+      #
+      # zizmor's `use-trusted-publishing` rule flags exactly this command. The
+      # documented suppression for that rule is `# zizmor: ignore[use-trusted-publishing]`;
+      # it sits on the `run:` line itself, which is the only place zizmor honours
+      # it for this finding. (The secret is non-attacker-controlled, so zizmor's
+      # `template-injection` rule raises no finding for the inline expansion.)
       - name: Publish to PyPI
         id: publish
-        run: uv publish --token ${{ secrets.PYPI_TOKEN }}
+        # PyPI token publishing is an explicit project decision; OIDC Trusted Publishing is not configured.
+        run: uv publish --token ${{ secrets.PYPI_TOKEN }} # zizmor: ignore[use-trusted-publishing]
 
+      # The tag pattern in `on.push.tags` is restricted to vX.Y.Z and
+      # GITHUB_REF_NAME is provided by the runner, so the ref is never
+      # expanded into the script from the expression context.
       - name: Create GitHub Release (Draft)
-        run: gh release create ${{ github.ref_name }} --draft --generate-notes dist/*
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: gh release create "$TAG_NAME" --draft --generate-notes dist/*
 
       - name: Finalize Release
         if: steps.publish.outcome == 'success'
-        run: gh release edit ${{ github.ref_name }} --draft=false
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: gh release edit "$TAG_NAME" --draft=false

@@ -12,8 +12,8 @@ from exasol.toolbox.nox._lint import (
 )
 from exasol.toolbox.nox._shared import (
     Mode,
-    _context,
-    _version,
+    _integration_test_context,
+    _unit_test_context,
     get_filtered_python_files,
 )
 from exasol.toolbox.nox.plugin import NoxTasks
@@ -108,15 +108,21 @@ def artifacts_copy(session: Session) -> None:
         *[str(f) for f in coverage_files],
     )
 
-    # Copy lint and security artifacts from Python 3.11 (they're identical across versions)
-    lint_txt = artifacts_path / "lint-python3.11" / ".lint.txt"
-    lint_json = artifacts_path / "lint-python3.11" / ".lint.json"
-    security_json = artifacts_path / "security-python3.11" / ".security.json"
-
-    for artifact_file in [lint_txt, lint_json, security_json]:
-        if artifact_file.exists():
-            session.log(f"Copying {artifact_file.name}")
-            shutil.copy(str(artifact_file), str(PROJECT_CONFIG.root_path))
+    # Copy lint and security artifacts from the first Python version in the
+    # matrix (they're identical across versions). Prefer the artifact of the
+    # first configured Python version; a manual dispatch that ran a single
+    # other Python version only uploads that one, so fall back to it instead
+    # of silently skipping the Sonar lint/security reports.
+    first_python_version = PROJECT_CONFIG.python_versions[0]
+    for prefix, file_name in (("lint", ".lint.json"), ("security", ".security.json")):
+        preferred = artifacts_path / f"{prefix}-python{first_python_version}" / file_name
+        candidates = sorted(artifacts_path.glob(f"{prefix}-python*/{file_name}"))
+        source = preferred if preferred.exists() else (candidates[0] if candidates else None)
+        if source is None:
+            session.log(f"No {file_name} found in {artifacts_path}")
+            continue
+        session.log(f"Copying {source}")
+        shutil.copy(str(source), str(PROJECT_CONFIG.root_path / file_name))
 
     # Generate coverage report (enforce threshold after combining all jobs)
     session.run(
@@ -216,21 +222,21 @@ def _run_integration_tests(session: Session, context) -> None:
 @nox.session(name="test:unit", python=False)  # type: ignore[no-redef]
 def unit_tests(session: Session) -> None:
     """Runs all unit tests"""
-    context = _context(session)
+    context = _unit_test_context(session)
     _run_unit_tests(session, context)
 
 
 @nox.session(name="test:integration", python=False)  # type: ignore[no-redef]
 def integration_tests(session: Session) -> None:
     """Runs all integration/functional tests"""
-    context = _context(session)
+    context = _integration_test_context(session)
     _run_integration_tests(session, context)
 
 
 @nox.session(name="test:coverage", python=False)  # type: ignore[no-redef]
 def coverage(session: Session) -> None:
     """Runs all tests (unit + integration) and reports the code coverage"""
-    context = _context(session, coverage=True)
+    context = _integration_test_context(session, coverage=True)
     coverage_file = PROJECT_CONFIG.root_path / ".coverage"
     coverage_file.unlink(missing_ok=True)
     _run_unit_tests(session, context)
@@ -241,7 +247,7 @@ def coverage(session: Session) -> None:
 @nox.session(name="test:coverage-unit", python=False)  # type: ignore[no-redef]
 def coverage_unit(session: Session) -> None:
     """Runs unit tests and reports code coverage with 85% threshold"""
-    context = _context(session, coverage=True)
+    context = _unit_test_context(session, coverage=True)
     coverage_file = PROJECT_CONFIG.root_path / ".coverage"
     coverage_file.unlink(missing_ok=True)
     _run_unit_tests(session, context)
@@ -251,7 +257,7 @@ def coverage_unit(session: Session) -> None:
 @nox.session(name="test:coverage-integration", python=False)  # type: ignore[no-redef]
 def coverage_integration(session: Session) -> None:
     """Runs integration tests and reports code coverage with 85% threshold"""
-    context = _context(session, coverage=True)
+    context = _integration_test_context(session, coverage=True)
     coverage_file = PROJECT_CONFIG.root_path / ".coverage"
     coverage_file.unlink(missing_ok=True)
     _run_integration_tests(session, context)
@@ -288,11 +294,10 @@ def lint_deprecations(session: Session) -> None:
 @nox.session(name="project:check", python=False)  # type: ignore[no-redef]
 def project_check(session: Session) -> None:
     """Runs all available checks on the project"""
-    context = _context(session, coverage=True)
+    context = _integration_test_context(session, coverage=True)
     py_files = get_filtered_python_files(PROJECT_CONFIG.root_path)
     coverage_file = PROJECT_CONFIG.root_path / ".coverage"
     coverage_file.unlink(missing_ok=True)
-    _version(session, Mode.Check)
     _code_format(session, Mode.Check, py_files)
     _pylint(session, py_files)
     _type_check(session, py_files)
