@@ -90,7 +90,7 @@ publish step.
 | cicd | Continuous Integration | Python matrix derived from noxconfig | `.github/workflows/ci.yml`, `tests/unit/test_noxconfig.py` | `TestProjectConfig::test_matrix_dimension_keys_match_plural_fields` + `matrix:generate -- python_version` | Pass |
 | cicd | Artifact Uploads | Coverage report uploaded | `.github/workflows/ci.yml` | `coverage-python${{ matrix.python_version }}`, `retention-days: 30` | Pass (inspection) |
 | cicd | Artifact Uploads | Artifact retention policy | `.github/workflows/ci.yml` | all three upload steps set `retention-days: 30` | Pass (inspection) |
-| cicd | Tag-Triggered Release | Superseded cancelled CI run does not block release | `.github/workflows/release.yml` | `Verify CI Passed` evaluates latest run per workflow on `$HEAD_SHA` | Pass (6 simulated `gh api` cases) |
+| cicd | Tag-Triggered Release | Superseded cancelled CI run does not block release | `.github/workflows/release.yml` | `Verify CI Passed` reads the latest `push`-triggered `ci.yml` run on `$HEAD_SHA` via `gh run list` | Pass (simulated `gh run list` cases: success, failure, cancelled, missing, in-progress) |
 | cicd | Local CI Testing | Developer runs lint locally | `mise.toml` | `mise run lint` | Pass (inspection) |
 | cicd | Local CI Testing | Developer runs workflow audit locally | `mise.toml` | `mise run workflow-audit` | Pass (inspection) |
 | cicd | Local CI Testing | Developer runs full check locally | `mise.toml` | `mise run check` executes format, lint, security, typing, workflow audit, and deprecations | Pass (inspection) |
@@ -126,6 +126,15 @@ publish step.
    match.
 
 ## Notes
+
+- Post-review fix (findings from the Merge Danger review): `Verify CI Passed` queried every workflow run
+  for the tagged SHA, so the in-progress `Release` run counted as `pending` and blocked every release. The
+  step now runs `gh run list --workflow ci.yml --event push --commit "$HEAD_SHA" --limit 1` and requires
+  `success`. As a consequence the tag must be pushed after CI is green on that commit, and the commit must
+  have a `push`-triggered CI run (a tag on a commit never pushed to `master` fails the gate with `missing`).
+  `PYPI_TOKEN` now reaches `uv publish` through `env:` instead of an inline expression. The CI workflow is
+  currently `disabled_manually` on GitHub, so re-enable it before the next tag; otherwise the gate fails
+  with `ci_conclusion=missing`.
 
 - The integration test suite was not run locally because Docker in this sandbox points at an
   unreachable remote SSH host.

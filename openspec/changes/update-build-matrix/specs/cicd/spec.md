@@ -40,18 +40,18 @@ The CI workflow SHALL upload coverage (`.coverage`), lint (`.lint.json`), and se
 
 ### Requirement: Tag-Triggered Release
 
-The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify that the latest CI run for each triggered workflow on the tagged commit succeeded, build and publish the package via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes.
+The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify that the latest CI workflow run triggered by `push` on the tagged commit succeeded, build and publish the package via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. The verification gate SHALL read only the CI workflow; it SHALL NOT count the in-progress release run itself or unrelated workflows.
 
 #### Scenario: Version tag triggers release
 
-- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest CI run for every `push` or `pull_request` workflow on that commit succeeded
+- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest `push`-triggered CI workflow run on that commit succeeded
 - **THEN** the package is built without shared CI caches and published to PyPI
 - **AND** a GitHub Release is created with the tag name and attached build artifacts
 
 #### Scenario: Superseded cancelled CI run does not block release
 
-- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer run of that workflow on the same commit succeeded
-- **THEN** the release CI verification gate evaluates the latest run per workflow and allows the release to proceed
+- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer run of the CI workflow on the same commit succeeded
+- **THEN** the release CI verification gate evaluates the latest CI workflow run and allows the release to proceed
 
 #### Scenario: Non-version tag does not trigger release
 

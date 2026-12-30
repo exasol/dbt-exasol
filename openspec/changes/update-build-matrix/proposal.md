@@ -18,7 +18,7 @@ The dbt-exasol project relies on `exasol-toolbox` (PTB) for standardized Nox ses
 None.
 
 ### Modified Capabilities
-- `cicd`: Update CI requirements to use `nox -s matrix:generate`, support multi-dimensional matrix combinations (Python × Exasol DB), run `workflow:audit` (zizmor), remove `.lint.txt` from artifacts, verify the latest CI run per workflow before tag release, and support Fast Matrix execution on pull requests alongside Full Matrix execution on pushes and schedules.
+- `cicd`: Update CI requirements to use `nox -s matrix:generate`, support multi-dimensional matrix combinations (Python × Exasol DB), run `workflow:audit` (zizmor), remove `.lint.txt` from artifacts, verify the latest `push`-triggered CI workflow run before tag release, and support Fast Matrix execution on pull requests alongside Full Matrix execution on pushes and schedules.
 - `development-environment`: Update version consistency requirements after removing legacy `dbt/adapters/exasol/version.py` and `nox -s version:check` in favor of `importlib.metadata`.
 
 ## Impact
@@ -31,7 +31,7 @@ None.
 - `noxfile.py`: Migrated context helpers to `_unit_test_context` and `_integration_test_context`; removed `_version` and `.lint.txt`; generalized lint/security artifact lookup across Python versions.
 - `.zizmor.yml`: Created with action pinning policies.
 - `.github/workflows/ci.yml`: Updated setup matrix generation, checks, integration parameters, least-privilege permissions, and zizmor audit.
-- `.github/workflows/release.yml`: Hardened permissions, disabled shared caches, evaluated latest CI run per workflow on the tagged commit, and documented the `PYPI_TOKEN` zizmor ignore.
+- `.github/workflows/release.yml`: Hardened permissions, disabled shared caches, read the latest `push`-triggered CI workflow run on the tagged commit, passed the `PYPI_TOKEN` through `env:` on the publish step, and documented the `use-trusted-publishing` zizmor ignore.
 - `mise.toml` & `AGENTS.md`: Added `workflow-audit` task and included `workflow:audit` in `check`.
 - `tests/unit/test_impl.py` & `tests/unit/test_noxconfig.py`: Added unit tests for package metadata versioning and `noxconfig` hooks/matrix keys.
 - `CONTEXT.md`, `docs/adr/0001-hybrid-uv-ptb11-build-matrix.md`, & `.gitignore`: Added build-matrix domain glossary, ADR-0001, and `.pi/` local state ignore.

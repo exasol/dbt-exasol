@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # create the GitHub release for the tag
-      actions: read # Verify CI Passed queries actions/runs
+      actions: read # Verify CI Passed reads CI run conclusions
     steps:
       - uses: actions/checkout@v5
         with:
@@ -40,18 +40,22 @@ jobs:
       - name: Build package
         run: uv build
 
+      # The gate reads only the CI workflow's latest push run on the tagged
+      # commit. It never lists every run for that SHA: the in-progress Release
+      # run itself would otherwise be counted and block every release.
       - name: Verify CI Passed
         env:
           HEAD_SHA: ${{ github.sha }}
         run: |
-          latest_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA" \
-            --jq '[.workflow_runs
-              | map(select(.event == "push" or .event == "pull_request"))
-              | group_by(.workflow_id)[]
-              | max_by(.id)
-              | {workflow: .name, id: .id, event: .event, conclusion: (.conclusion // "pending")}]')"
-          if ! jq -e 'length > 0 and all(.[]; .conclusion == "success")' <<< "$latest_runs" >/dev/null; then
-            echo "CI must pass before release: commit=$HEAD_SHA latest_runs=$latest_runs"
+          ci_conclusion="$(gh run list \
+            --workflow ci.yml \
+            --event push \
+            --commit "$HEAD_SHA" \
+            --limit 1 \
+            --json conclusion \
+            --jq '.[0].conclusion // "missing"')"
+          if [ "$ci_conclusion" != "success" ]; then
+            echo "CI must pass before release: commit=$HEAD_SHA ci_conclusion=$ci_conclusion"
             exit 1
           fi
 
@@ -62,12 +66,14 @@ jobs:
       # zizmor's `use-trusted-publishing` rule flags exactly this command. The
       # documented suppression for that rule is `# zizmor: ignore[use-trusted-publishing]`;
       # it sits on the `run:` line itself, which is the only place zizmor honours
-      # it for this finding. (The secret is non-attacker-controlled, so zizmor's
-      # `template-injection` rule raises no finding for the inline expansion.)
+      # it for this finding. The token reaches the shell through `env:` and is
+      # never expanded from the expression context into the script.
       - name: Publish to PyPI
         id: publish
+        env:
+          PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
         # PyPI token publishing is an explicit project decision; OIDC Trusted Publishing is not configured.
-        run: uv publish --token ${{ secrets.PYPI_TOKEN }} # zizmor: ignore[use-trusted-publishing]
+        run: uv publish --token "$PYPI_TOKEN" # zizmor: ignore[use-trusted-publishing]
 
       # The tag pattern in `on.push.tags` is restricted to vX.Y.Z and
       # GITHUB_REF_NAME is provided by the runner, so the ref is never
