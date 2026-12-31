@@ -4,13 +4,13 @@
 
 | Result | Details |
 |--------|---------|
-| **PASS** | All plan tasks and three code-review passes (8 + 10 + 11 findings) are complete. Unit tests (294 passed, 30 subtests, 100% coverage), formatter, linters, typing, deprecations, strict OpenSpec validation, `uv build` wheel verification, offline zizmor audit, and remote action ref/advisory checks pass. Direct `zizmor` online TLS inside the macOS sandbox and Docker integration tests remain environment-limited locally. |
+| **PASS** | All plan tasks and three code-review passes (8 + 10 + 11 findings) are complete. Unit tests (295 passed, 31 subtests, 100% coverage), formatter, linters, typing, deprecations, strict OpenSpec validation, `uv build` wheel verification, offline zizmor audit, and remote action ref/advisory checks pass. Direct `zizmor` online TLS inside the macOS sandbox and Docker integration tests remain environment-limited locally. |
 | Code review | 29 findings across 3 rounds — 29 fixed |
 
 | Check | Status |
 |-------|--------|
 | Build | ✓ (`uv lock --check`, `uv sync`, `uv build`, `openspec validate update-build-matrix --strict`) |
-| Tests | ✓ (unit: 294 passed, 30 subtests; integration verified in GitHub Actions PR #273) |
+| Tests | ✓ (unit: 295 passed, 31 subtests; integration verified in GitHub Actions PR #273) |
 | Lint | ✓ (`format:check`, `lint:code`, `lint:security`, `lint:typing`, `lint:deprecations`) |
 | Format | ✓ (no reformatting) |
 | Workflow audit | ✓ offline zizmor across workflows + composite action (0 findings, 1 documented ignore) + live GitHub ref-confusion and GHSA advisory verification for all 7 external action refs |
@@ -30,7 +30,7 @@
 
 | Type | Run | Passed | Ignored |
 |------|-----|--------|---------|
-| Unit | 294 (+30 subtests) | 294 | 0 |
+| Unit | 295 (+31 subtests) | 295 | 0 |
 | Integration | verified in CI (PR #273) | all | 0 |
 
 ### Manual Tests
@@ -40,7 +40,7 @@
 | `uv run nox -s format:check lint:code lint:security lint:typing lint:deprecations` | ✓ |
 | `zizmor --config .zizmor.yml --strict-collection --offline .` | ✓ (0 findings, 1 documented ignore) |
 | Live GitHub `git ls-remote` (`refs/heads/<ref>` vs `refs/tags/<ref>`) + `/advisories?ecosystem=actions` across all 7 workflow `uses:` refs | ✓ (0 conflicting branch/tag refs, 0 matching advisories) |
-| `uv run nox -s test:unit -- --coverage` | ✓ (294 passed, 30 subtests, 100% coverage) |
+| `uv run nox -s test:unit -- --coverage` | ✓ (295 passed, 31 subtests, 100% coverage) |
 | `openspec validate update-build-matrix --strict` | ✓ (0 warnings) |
 | `uv run nox -s matrix:generate -- python_version exasol_version fast_python_version fast_exasol_version` | ✓ |
 
