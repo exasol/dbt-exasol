@@ -1,13 +1,21 @@
+"""Nox sessions for formatting, linting, workflow auditing, testing, and CI reporting."""
+
 from __future__ import annotations
 
 import argparse
 import shutil
 import warnings
+from collections.abc import Mapping
+from typing import Any
 
 import nox
-from exasol.toolbox.nox._format import _code_format
+from exasol.toolbox.nox._format import (
+    _code_format,
+    _ruff,
+)
 from exasol.toolbox.nox._lint import (
     _pylint,
+    _security_lint,
     _type_check,
 )
 from exasol.toolbox.nox._shared import (
@@ -22,6 +30,7 @@ from exasol.toolbox.nox.plugin import NoxTasks
 # The toolbox registers default sessions via @nox.session at import time;
 # we intentionally override several of them below with project-specific versions.
 warnings.filterwarnings("ignore", message=".*has already been registered.*", category=FutureWarning)
+from exasol.toolbox.nox._workflow import audit_workflows  # noqa: E402
 from exasol.toolbox.nox.tasks import *  # noqa: E402,F403,F401  # pylint: disable=wildcard-import,unused-wildcard-import
 from nox import Session  # noqa: E402
 
@@ -173,7 +182,7 @@ def sonar_check(session: Session) -> None:
 # (tests/unit and tests/functional instead of test/unit and test/integration)
 
 
-def _run_unit_tests(session: Session, context) -> None:
+def _run_unit_tests(session: Session, context: Mapping[str, Any]) -> None:
     """Helper to run unit tests with the correct path."""
     test_path = PROJECT_CONFIG.root_path / "tests" / "unit"
     if context["coverage"]:
@@ -190,7 +199,7 @@ def _run_unit_tests(session: Session, context) -> None:
     session.run(*command)
 
 
-def _run_integration_tests(session: Session, context) -> None:
+def _run_integration_tests(session: Session, context: Mapping[str, Any]) -> None:
     """Helper to run integration/functional tests with the correct path."""
     pm = NoxTasks.plugin_manager(PROJECT_CONFIG)
     pm.hook.pre_integration_tests_hook(session=session, config=PROJECT_CONFIG, context=context)
@@ -296,11 +305,15 @@ def project_check(session: Session) -> None:
     """Runs all available checks on the project"""
     context = _integration_test_context(session, coverage=True)
     py_files = get_filtered_python_files(PROJECT_CONFIG.root_path)
+    source_files = get_filtered_python_files(PROJECT_CONFIG.source_code_path)
     coverage_file = PROJECT_CONFIG.root_path / ".coverage"
     coverage_file.unlink(missing_ok=True)
+    _ruff(session, mode=Mode.Check, files=py_files)
     _code_format(session, Mode.Check, py_files)
     _pylint(session, py_files)
+    _security_lint(session, source_files)
     _type_check(session, py_files)
+    audit_workflows(session)
     lint_deprecations(session)
     _run_unit_tests(session, context)
     _run_integration_tests(session, context)

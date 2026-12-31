@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from exasol.toolbox.config import BaseConfig
 from exasol.toolbox.nox.plugin import hookimpl
@@ -62,7 +64,12 @@ class StartDB:
     """Nox plugin hook starting the Exasol container before integration tests."""
 
     @hookimpl
-    def pre_integration_tests_hook(self, session, config, context):
+    def pre_integration_tests_hook(
+        self,
+        session: Session,
+        config: BaseConfig,
+        context: Mapping[str, Any],
+    ) -> None:
         port = context.get("port", DEFAULT_PORT)
         db_version = context.get("db_version") or DEFAULT_DB_VERSION
         start_test_db(session=session, port=port, db_version=db_version)
@@ -72,7 +79,12 @@ class StopDB:
     """Nox plugin hook stopping the Exasol container after integration tests."""
 
     @hookimpl
-    def post_integration_tests_hook(self, session, config, context):
+    def post_integration_tests_hook(
+        self,
+        session: Session,
+        config: BaseConfig,
+        context: Mapping[str, Any],
+    ) -> None:
         stop_test_db(session=session)
 
 
@@ -123,6 +135,28 @@ class Config(BaseConfig):
         ``exasol_version`` expected by GitHub Actions matrix expressions.
         """
         return self.exasol_versions
+
+    @computed_field  # type: ignore[misc]
+    @property
+    def fast_python_version(self) -> str:
+        """
+        Default Python version for the Fast Matrix on pull requests.
+
+        Selects the newest configured Python version so ``noxconfig.py``
+        remains the single source of truth for CI version selection.
+        """
+        return self.python_versions[-1]
+
+    @computed_field  # type: ignore[misc]
+    @property
+    def fast_exasol_version(self) -> str:
+        """
+        Default Exasol database version for the Fast Matrix on pull requests.
+
+        Exposes ``DEFAULT_DB_VERSION`` so ``noxconfig.py`` remains the single
+        source of truth for CI version selection.
+        """
+        return DEFAULT_DB_VERSION
 
 
 PROJECT_CONFIG = Config(

@@ -1,0 +1,60 @@
+name: Setup dbt-exasol CI environment
+description: Install and cache mise, optional Python interpreter, and uv dependencies.
+
+inputs:
+  python-version:
+    description: Python version to install and bind to .venv (empty uses default)
+    required: false
+    default: ""
+  sync:
+    description: Whether to sync uv project dependencies ("true" or "false")
+    required: false
+    default: "true"
+  all-extras:
+    description: Whether to pass --all-extras to mise run sync ("true" or "false")
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup mise
+      uses: jdx/mise-action@v2
+      with:
+        experimental: true
+
+    - name: Cache mise
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/share/mise
+        key: mise-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+
+    - name: Cache venv
+      if: inputs.sync == 'true'
+      uses: actions/cache@v4
+      with:
+        path: .venv
+        key: venv-${{ runner.os }}-${{ inputs.python-version || 'default' }}-${{ hashFiles('uv.lock') }}
+
+    - name: Install Python
+      if: inputs.python-version != ''
+      shell: bash
+      env:
+        PYTHON_VERSION: ${{ inputs.python-version }}
+      run: uv python install "$PYTHON_VERSION"
+
+    - name: Install dependencies
+      if: inputs.sync == 'true'
+      shell: bash
+      env:
+        PYTHON_VERSION: ${{ inputs.python-version }}
+        ALL_EXTRAS: ${{ inputs.all-extras }}
+      run: |
+        if [[ -n "$PYTHON_VERSION" ]]; then
+          export UV_PYTHON="$PYTHON_VERSION"
+        fi
+        if [[ "$ALL_EXTRAS" == "true" ]]; then
+          mise run sync -- --all-extras
+        else
+          mise run sync
+        fi

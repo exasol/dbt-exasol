@@ -20,7 +20,7 @@ The development environment SHALL support dbt-core v1.11+ and dbt-adapters v1.11
 
 - **GIVEN** `pyproject.toml` declares the package version
 - **WHEN** `dbt.adapters.exasol` or `dbt.adapters.exasol.__version__` is imported from an installed environment
-- **THEN** `dbt.adapters.exasol.__version__` and `dbt.adapters.exasol.__version__.version` resolve the `pyproject.toml` version via `importlib.metadata`
+- **THEN** `dbt.adapters.exasol.__version__` remains an unshadowed submodule whose `version` and `VERSION` attributes resolve the `pyproject.toml` version via `importlib.metadata`
 - **AND** no legacy `dbt/adapters/exasol/version.py` file exists
 
 #### Scenario: Behavior change flags compatibility

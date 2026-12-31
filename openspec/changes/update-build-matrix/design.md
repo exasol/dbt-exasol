@@ -34,21 +34,21 @@ We will execute `mise run nox -- -s matrix:generate -- <keys>` inside `.github/w
 - **Rationale**: Preserves `dbt-exasol`'s ultra-fast UV build pipeline while consuming PTB's dynamic Pydantic-backed matrix generator.
 - **Alternatives Considered**: Calling PTB's remote reusable `matrix.yml` (rejected: upstream workflow requires Poetry and `actions/python-environment@v10`).
 
-### Decision 3: Singular Matrix Key Aliases on `BaseConfig`
-In `noxconfig.py::Config`, expose `@computed_field` properties `python_version` and `exasol_version` aliasing the plural configuration fields.
-- **Rationale**: `matrix:generate` outputs JSON keys matching field names. Singular keys produce clean GitHub Actions matrix references (`matrix.python_version`, `matrix.exasol_version`) and readable job names.
-- **Alternatives Considered**: Using plural fields throughout GitHub Actions (rejected: clunkier job names such as `Checks (Python-${{ matrix.python_versions }})`).
+### Decision 3: Singular Matrix Key Aliases and Fast Defaults on `BaseConfig`
+In `noxconfig.py::Config`, expose `@computed_field` properties `python_version` and `exasol_version` aliasing the plural configuration fields, plus `fast_python_version` and `fast_exasol_version` declaring the single-cell Fast Matrix defaults.
+- **Rationale**: `matrix:generate` outputs JSON keys matching field names. Singular keys produce clean GitHub Actions matrix references (`matrix.python_version`, `matrix.exasol_version`), and exposing Fast Matrix defaults on `Config` keeps `noxconfig.py` as the single source of truth without hardcoding version literals in `ci.yml`.
+- **Alternatives Considered**: Using plural fields throughout GitHub Actions or hardcoding Fast Matrix versions in `ci.yml` env variables (rejected: clunkier job names and duplicated version maintenance).
 
 ### Decision 4: Fast Matrix vs. Full Matrix Branching
-In `ci.yml`'s `setup` job, derive all combinations from `nox -s matrix:generate -- python_version exasol_version` and branch matrix selection:
-- Pull Requests (**Fast Matrix**): Trim the generated matrix to a single combination (`{"python_version": ["3.14"], "exasol_version": ["8.29.13"]}`).
+In `ci.yml`'s `setup` job, derive all combinations and Fast Matrix defaults from `nox -s matrix:generate -- python_version exasol_version fast_python_version fast_exasol_version` in a single event-resolution step:
+- Pull Requests (**Fast Matrix**): Trim the generated matrix to the single Fast Matrix combination (`fast_python_version` × `fast_exasol_version`, currently `{"python_version": ["3.14"], "exasol_version": ["8.29.13"]}`), gated by `dorny/paths-filter` covering adapter, macro, functional test, Nox, lockfile, mise, and CI workflow/action paths.
 - Schedule / Push to main / Manual `"all"` Dispatch (**Full Matrix**): Emit the complete generated Cartesian product across `python_version` and `exasol_version`.
-- **Rationale**: Keeps pull request feedback fast and avoids consuming unnecessary runner minutes while guaranteeing full compatibility checks before release from a single `noxconfig.py` version source.
+- **Rationale**: Keeps pull request feedback fast and avoids consuming unnecessary runner minutes on docs-only changes while guaranteeing integration coverage on CI/lockfile/code PRs and full compatibility checks before release from a single `noxconfig.py` version source.
 
 ### Decision 5: Package Versioning via `importlib.metadata`
-Delete `dbt/adapters/exasol/version.py`, resolve `VERSION` and `version` via `importlib.metadata.version("dbt-exasol")` in `dbt/adapters/exasol/__version__.py` (re-exported as `__version__` in `dbt/adapters/exasol/__init__.py`), and remove `version_filepath` from `BaseConfig`.
-- **Rationale**: Aligns with PEP 566 / PEP 621 and PTB 7+ standards. `pyproject.toml` remains the single source of truth for versioning.
-- **Alternatives Considered**: Maintaining a static `version.py` manually (rejected: error-prone and rejected by PTB 7+ checks).
+Delete `dbt/adapters/exasol/version.py`, resolve `VERSION` and `version` via `importlib.metadata.version("dbt-exasol")` in `dbt/adapters/exasol/__version__.py` while keeping `dbt.adapters.exasol.__version__` as an unshadowed submodule (matching `dbt-core` and `origin/master`), and remove `version_filepath` from `BaseConfig`.
+- **Rationale**: Aligns with PEP 566 / PEP 621 and PTB 7+ standards while preserving `import dbt.adapters.exasol.__version__` and `importlib.import_module("dbt.adapters.exasol.__version__")` compatibility. `pyproject.toml` remains the single source of truth for versioning.
+- **Alternatives Considered**: Re-exporting `__version__` as a string on `dbt/adapters/exasol/__init__.py` (rejected: shadows the `__version__` submodule attribute on the package) or maintaining a static `version.py` manually (rejected: error-prone and rejected by PTB 7+ checks).
 
 ### Decision 6: Zizmor Security Audit with Pragmatic Pinning
 Create `.zizmor.yml` configured to allow tag pinning (`ref-pin`) for trusted vendor actions (`actions/*`, `exasol/*`, `astral-sh/*`, `jdx/*`, `dorny/*`) and SHA hash-pinning (`hash-pin`) for all other third-party actions. Integrate `nox -s workflow:audit` into the `checks` job.

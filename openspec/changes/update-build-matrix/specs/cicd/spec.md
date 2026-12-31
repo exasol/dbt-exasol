@@ -8,7 +8,7 @@ The CI workflow SHALL run automated checks on every pull request and push to the
 
 - **WHEN** a pull request is opened or updated against the main branch
 - **THEN** the CI workflow executes `nox -s format:check`, `nox -s lint:code`, `nox -s lint:security`, `nox -s lint:typing`, `nox -s workflow:audit`, `nox -s lint:deprecations`, and `nox -s test:unit -- --coverage` in order
-- **AND** the integration test job runs against the Fast Matrix combination (Python 3.14, Exasol 8.29.13)
+- **AND** when adapter, macro, functional test, Nox, `pyproject.toml`, `uv.lock`, `mise.toml`, or CI workflow/action paths change, the integration test job runs against the Fast Matrix combination derived from `noxconfig.py` (Python 3.14, Exasol 8.29.13)
 - **AND** the pull request status reflects pass or fail of all checks
 
 #### Scenario: Push to main triggers CI
@@ -40,18 +40,23 @@ The CI workflow SHALL upload coverage (`.coverage`), lint (`.lint.json`), and se
 
 ### Requirement: Tag-Triggered Release
 
-The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify that the latest CI workflow run triggered by `push` on the tagged commit succeeded, build and publish the package via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. The verification gate SHALL read only the CI workflow; it SHALL NOT count the in-progress release run itself or unrelated workflows.
+The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify (and await via `gh run watch` if still running) that the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) on the tagged commit succeeded, build and publish via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. It SHALL ignore `pull_request` Fast Matrix runs, the release run itself, and unrelated workflows.
 
 #### Scenario: Version tag triggers release
 
-- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest `push`-triggered CI workflow run on that commit succeeded
+- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) on that commit succeeded (or completes with `success` while watched)
 - **THEN** the package is built without shared CI caches and published to PyPI
 - **AND** a GitHub Release is created with the tag name and attached build artifacts
 
 #### Scenario: Superseded cancelled CI run does not block release
 
-- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer run of the CI workflow on the same commit succeeded
-- **THEN** the release CI verification gate evaluates the latest CI workflow run and allows the release to proceed
+- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer full-matrix run (`push`, `workflow_dispatch`, or `schedule`) of the CI workflow on the same commit succeeded
+- **THEN** the release CI verification gate evaluates the latest qualifying CI workflow run and allows the release to proceed
+
+#### Scenario: In-progress CI run is awaited before release
+
+- **WHEN** a version tag is pushed while the latest full-matrix CI workflow run on that commit is still queued or in progress
+- **THEN** the release CI verification gate waits for that CI workflow run to complete and proceeds only if its final conclusion is `success`
 
 #### Scenario: Non-version tag does not trigger release
 
