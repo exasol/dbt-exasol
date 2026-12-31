@@ -40,7 +40,7 @@ The CI workflow SHALL upload coverage (`.coverage`), lint (`.lint.json`), and se
 
 ### Requirement: Tag-Triggered Release
 
-The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify (and await via `gh run watch` if still running) that the latest full-matrix CI workflow run (`push` or `schedule`) on the tagged commit succeeded, build and publish via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. It SHALL ignore `pull_request` Fast Matrix runs, `workflow_dispatch` runs (whose inputs can reduce the matrix to a single combination), the release run itself, and unrelated workflows.
+The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify that the latest full-matrix CI workflow run (`push` or `schedule`) on the tagged commit succeeded, build and publish via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. It SHALL await a CI run that is still in progress and SHALL ignore `pull_request` and `workflow_dispatch` runs.
 
 #### Scenario: Version tag triggers release
 
