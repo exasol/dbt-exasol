@@ -133,9 +133,11 @@ report.xml
 ci-coverage.xml
 .idea
 
-# Generated version file - should only be at dbt/adapters/exasol/version.py
-# This prevents shadowing dbt-core's dbt/version.py
+# Never commit a dbt/version.py: it would shadow dbt-core's dbt/version.py
 dbt/version.py
 
 # Mise local overrides
 mise.local.toml
+
+# Pi agent internal directory
+.pi/

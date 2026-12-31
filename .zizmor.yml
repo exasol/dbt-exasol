@@ -1,0 +1,13 @@
+rules:
+  unpinned-uses:
+    # Official GitHub actions & ones maintained by us or by vendors we already
+    # depend on (uv, mise, paths-filter) may use a referential pin (version tag).
+    # Every other third party GitHub action must be pinned to a full SHA hash.
+    config:
+      policies:
+        "actions/*": ref-pin
+        "exasol/*": ref-pin
+        "astral-sh/*": ref-pin
+        "jdx/*": ref-pin
+        "dorny/*": ref-pin
+        "*": hash-pin

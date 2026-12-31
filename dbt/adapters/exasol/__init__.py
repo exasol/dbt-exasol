@@ -1,4 +1,8 @@
-"""dbt-exasol adapter package initialization"""
+"""dbt-exasol adapter package initialization.
+
+Package version metadata is resolved in ``dbt.adapters.exasol.__version__`` via
+``importlib.metadata`` and kept as an unshadowed submodule for ``dbt-core``.
+"""
 
 from dbt.adapters.base import AdapterPlugin
 from exasol.telemetry import client as telemetry

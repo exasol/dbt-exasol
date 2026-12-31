@@ -11,7 +11,8 @@
 - Format: `uv run nox -s format:fix` (or `mise run format`)
 - Check format: `uv run nox -s format:check` (or `mise run format-check`)
 - Lint: `uv run nox -s lint:code lint:security` (or `mise run lint`)
-- All checks: `uv run nox -s format:check lint:code lint:security lint:typing` (or `mise run check`)
+- Audit workflows: `uv run nox -s workflow:audit` (or `mise run workflow-audit`; policy in `.zizmor.yml`)
+- All checks: `uv run nox -s format:check lint:code lint:security lint:typing workflow:audit` (or `mise run check`, which additionally runs `lint:deprecations`)
 
 ## Code Style
 - **Formatting**: ALL code changes MUST conform to the formatting enforced by `nox -s format:check`. Run `nox -s format:fix` to auto-format before committing.
