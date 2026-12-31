@@ -31,7 +31,7 @@ Group E: 6.1, 6.2, 6.3 — orchestrator verification
 - [x] 4.1 Create `.zizmor.yml` with pinning policies allowing referential pins for `actions/*`, `exasol/*`, `astral-sh/*`, `jdx/*`, `dorny/*`
 - [x] 4.2 Verify `uv run nox -s workflow:audit` passes with 0 findings across repository workflows (re-verified after 4.4 and group D)
 - [x] 4.3 Update `mise.toml` and `AGENTS.md` check commands to include `workflow:audit`
-- [x] 4.4 In `.github/workflows/release.yml`, restore `uv publish --token ${{ secrets.PYPI_TOKEN }}` with a documented `# zizmor: ignore[...]` comment, drop `id-token: write`, and remove the invalid job-level `cache-mode: none` key (not a GitHub Actions job key)
+- [x] 4.4 In `.github/workflows/release.yml`, restore `uv publish --token ${{ secrets.PYPI_TOKEN }}` with a documented `# zizmor: ignore[...]` comment, drop `id-token: write`, and remove the job-level `cache-mode: none` key (restored in R15)
 
 ## 5. CI/CD Workflow Pipeline Updates
 
@@ -64,3 +64,9 @@ Group E: 6.1, 6.2, 6.3 — orchestrator verification
 - [x] R10 Add module docstring and helper type hints to `noxfile.py`, add type annotations to `StartDB`/`StopDB` hooks in `noxconfig.py`, expose `fast_python_version` and `fast_exasol_version` on `noxconfig.py::Config`, and include `_ruff`, `_security_lint`, and `audit_workflows` in `noxfile.py::project_check`
 - [x] R11 Extract `$/.github/actions/setup-env` composite action to deduplicate CI environment setup and cache keys, derive Fast Matrix defaults from `noxconfig.py` in a single event-resolution step in `.github/workflows/ci.yml`, and expand `dorny/paths-filter` to cover `.github/actions/**`, `.github/workflows/ci.yml`, `mise.toml`, and `uv.lock`
 - [x] R12 Update `.github/workflows/release.yml` `Verify CI Passed` to evaluate the latest full-matrix `ci.yml` run (`push`, `workflow_dispatch`, or `schedule`) on `$HEAD_SHA`, await queued/in-progress CI runs via `gh run watch --exit-status`, and cover CI/release workflow scripts with unit tests in `tests/unit/test_workflows.py`
+
+## Phase 6: PR Review Fixes
+
+- [x] R13 In `.github/workflows/release.yml`, restrict `Verify CI Passed` to `push` and `schedule` runs (supersedes the `workflow_dispatch` part of R12), because a dispatch can run a single matrix cell, and cover it in `tests/unit/test_workflows.py`
+- [x] R14 In `.github/workflows/ci.yml`, drop `actions: write` from all jobs (supersedes R7): cache and artifact actions authenticate with the runtime token, not `GITHUB_TOKEN`
+- [x] R15 Set `cache-mode: none` on the release job, drop the no-op `all-extras` input from `$/.github/actions/setup-env` (the project defines no extras), and correct the stale `version.py` comment in `.gitignore`

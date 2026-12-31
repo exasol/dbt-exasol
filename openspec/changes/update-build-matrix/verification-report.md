@@ -90,7 +90,7 @@ publish step.
 | cicd | Continuous Integration | Python matrix derived from noxconfig | `.github/workflows/ci.yml`, `tests/unit/test_noxconfig.py` | `TestProjectConfig::test_matrix_dimension_keys_match_plural_fields`, `test_fast_matrix_defaults_are_contained_in_configured_versions` | Pass |
 | cicd | Artifact Uploads | Coverage report uploaded | `.github/workflows/ci.yml` | `coverage-python${{ matrix.python_version }}`, `retention-days: 30` | Pass (inspection) |
 | cicd | Artifact Uploads | Artifact retention policy | `.github/workflows/ci.yml` | all three upload steps set `retention-days: 30` | Pass (inspection) |
-| cicd | Tag-Triggered Release | Superseded cancelled CI run & in-progress CI run handling | `.github/workflows/release.yml`, `tests/unit/test_workflows.py` | `TestReleaseVerifyCiGate::test_allows_completed_push_dispatch_or_schedule_success`, `test_waits_for_in_progress_ci_run_and_succeeds`, `test_blocks_failed_in_progress_or_missing_qualifying_ci_runs` | Pass |
+| cicd | Tag-Triggered Release | Superseded cancelled CI run & in-progress CI run handling | `.github/workflows/release.yml`, `tests/unit/test_workflows.py` | `TestReleaseVerifyCiGate::test_allows_completed_push_or_schedule_success`, `test_dispatch_run_never_qualifies_for_release`, `test_waits_for_in_progress_ci_run_and_succeeds`, `test_blocks_failed_in_progress_or_missing_qualifying_ci_runs` | Pass |
 | cicd | Local CI Testing | Developer runs lint locally | `mise.toml` | `mise run lint` | Pass (inspection) |
 | cicd | Local CI Testing | Developer runs workflow audit locally | `mise.toml` | `mise run workflow-audit` | Pass (inspection) |
 | cicd | Local CI Testing | Developer runs full check locally | `mise.toml`, `noxfile.py` | `mise run check` and `nox -s project:check` execute format, lint, security, typing, workflow audit, and deprecations | Pass (inspection) |
@@ -130,8 +130,8 @@ publish step.
 ## Notes
 
 - Post-review fixes (two-axis Standards & Spec review): `Verify CI Passed` now inspects the latest
-  full-matrix `ci.yml` run (`push`, `workflow_dispatch`, or `schedule`) on `$HEAD_SHA` (excluding
-  `pull_request` Fast Matrix runs and the Release run itself) and awaits queued/in-progress CI runs
+  full-matrix `ci.yml` run (`push` or `schedule`) on `$HEAD_SHA` (excluding
+  `pull_request` Fast Matrix runs, `workflow_dispatch` runs, and the Release run itself) and awaits queued/in-progress CI runs
   with `gh run watch --exit-status` before checking `conclusion == "success"`. `PYPI_TOKEN` reaches
   `uv publish` through `env:` instead of an inline expression. `dbt/adapters/exasol/__init__.py`
   leaves `dbt.adapters.exasol.__version__` as an unshadowed submodule, and `tests/unit/test_impl.py`

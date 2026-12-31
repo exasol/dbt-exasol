@@ -226,9 +226,9 @@ class TestReleaseVerifyCiGate(unittest.TestCase):
             )
             return proc, calls_log.read_text(encoding="utf-8")
 
-    def test_allows_completed_push_dispatch_or_schedule_success(self) -> None:
-        """Completed passing push, workflow_dispatch, and schedule runs pass the gate."""
-        for event_name in ("push", "workflow_dispatch", "schedule"):
+    def test_allows_completed_push_or_schedule_success(self) -> None:
+        """Completed passing push and schedule runs pass the gate."""
+        for event_name in ("push", "schedule"):
             with self.subTest(event_name=event_name):
                 proc, calls = self._run_release_gate(
                     [
@@ -248,6 +248,29 @@ class TestReleaseVerifyCiGate(unittest.TestCase):
                 )
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 self.assertNotIn("run watch", calls)
+
+    def test_dispatch_run_never_qualifies_for_release(self) -> None:
+        """A manual dispatch may run a single cell, so it neither passes nor masks the gate."""
+        dispatch_success = {
+            "databaseId": 402,
+            "event": "workflow_dispatch",
+            "status": "completed",
+            "conclusion": "success",
+        }
+        push_failure = {
+            "databaseId": 401,
+            "event": "push",
+            "status": "completed",
+            "conclusion": "failure",
+        }
+        for runs, expected in (
+            ([dispatch_success, push_failure], "run_id=401"),
+            ([dispatch_success], "ci_run=missing"),
+        ):
+            with self.subTest(expected=expected):
+                proc, _ = self._run_release_gate(runs)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn(expected, proc.stdout)
 
     def test_waits_for_in_progress_ci_run_and_succeeds(self) -> None:
         """In-progress push CI run is awaited with gh run watch before allowing release."""

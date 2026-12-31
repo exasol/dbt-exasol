@@ -11,7 +11,7 @@ The dbt-exasol project relies on `exasol-toolbox` (PTB) for standardized Nox ses
 - **Shared CI Environment Setup**: Extract `$/.github/actions/setup-env` composite action to centralize mise, cache keys, Python installation, and `uv` dependency synchronization across CI jobs.
 - **Package Versioning Migration**: **BREAKING (internal)**: Remove `dbt/adapters/exasol/version.py`, resolve `VERSION` and `version` via `importlib.metadata` in `dbt/adapters/exasol/__version__.py` while keeping `dbt.adapters.exasol.__version__` as an unshadowed submodule (preserving `dbt-core` and `origin/master` import compatibility), and remove `version_filepath` and `_version` checks.
 - **Internal Nox API Migration**: Update `noxfile.py` to use PTB 10/11 context functions (`_unit_test_context`, `_integration_test_context`), include `ruff`, `bandit`, and `workflow:audit` in `project:check`, and remove `.lint.txt` references (superseded by `.lint.json`).
-- **Workflow Security Audit & Release Hardening (Zizmor)**: Add `.zizmor.yml` configuration, integrate `nox -s workflow:audit` into CI and local check suites, harden workflow token permissions and expression handling, and update `.github/workflows/release.yml` to verify (and await if in progress) the latest full-matrix `ci.yml` run (`push`, `workflow_dispatch`, or `schedule`) on the tagged commit.
+- **Workflow Security Audit & Release Hardening (Zizmor)**: Add `.zizmor.yml` configuration, integrate `nox -s workflow:audit` into CI and local check suites, harden workflow token permissions and expression handling, and update `.github/workflows/release.yml` to verify (and await if in progress) the latest full-matrix `ci.yml` run (`push` or `schedule`) on the tagged commit.
 - **Build Context & Architecture Documentation**: Record `CONTEXT.md`, ADR-0001 (`docs/adr/0001-hybrid-uv-ptb11-build-matrix.md`), and `.pi/` ignore entry.
 
 ## Capabilities
@@ -20,7 +20,7 @@ The dbt-exasol project relies on `exasol-toolbox` (PTB) for standardized Nox ses
 None.
 
 ### Modified Capabilities
-- `cicd`: Update CI requirements to use `nox -s matrix:generate`, support multi-dimensional matrix combinations (Python × Exasol DB), centralize setup via `$/.github/actions/setup-env`, run `workflow:audit` (zizmor), remove `.lint.txt` from artifacts, verify and await the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) before tag release, and support path-filtered Fast Matrix execution on pull requests alongside Full Matrix execution on pushes, dispatches, and schedules.
+- `cicd`: Update CI requirements to use `nox -s matrix:generate`, support multi-dimensional matrix combinations (Python × Exasol DB), centralize setup via `$/.github/actions/setup-env`, run `workflow:audit` (zizmor), remove `.lint.txt` from artifacts, verify and await the latest full-matrix CI workflow run (`push` or `schedule`) before tag release, and support path-filtered Fast Matrix execution on pull requests alongside Full Matrix execution on pushes, dispatches, and schedules.
 - `development-environment`: Update version consistency requirements after removing legacy `dbt/adapters/exasol/version.py` and `nox -s version:check` in favor of `importlib.metadata`.
 
 ## Impact
@@ -33,7 +33,7 @@ None.
 - `noxfile.py`: Added module docstring and helper type hints; migrated context helpers to `_unit_test_context` and `_integration_test_context`; added `_ruff`, `_security_lint`, and `audit_workflows` to `project:check`; removed `_version` and `.lint.txt`; generalized lint/security artifact lookup across Python versions.
 - `.zizmor.yml`: Created with action pinning policies.
 - `.github/actions/setup-env/action.yml` & `.github/workflows/ci.yml`: Extracted shared environment setup composite action, updated matrix generation to derive Fast Matrix defaults from `noxconfig.py`, expanded integration path filters (`.github/actions/**`, `.github/workflows/ci.yml`, `mise.toml`, `uv.lock`), added least-privilege permissions, and wired zizmor audit.
-- `.github/workflows/release.yml`: Hardened permissions, disabled shared caches, awaited and verified the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) on the tagged commit, passed `PYPI_TOKEN` through `env:` on the publish step, and documented the `use-trusted-publishing` zizmor ignore.
+- `.github/workflows/release.yml`: Hardened permissions, disabled shared caches, awaited and verified the latest full-matrix CI workflow run (`push` or `schedule`) on the tagged commit, passed `PYPI_TOKEN` through `env:` on the publish step, and documented the `use-trusted-publishing` zizmor ignore.
 - `mise.toml` & `AGENTS.md`: Added `workflow-audit` task and included `workflow:audit` in `check`.
 - `tests/unit/test_version.py`, `tests/unit/test_catalog_and_capabilities.py`, `tests/unit/test_noxconfig.py`, `tests/unit/test_workflows.py`, & `tests/unit/test_impl.py`: Split adapter unit test suites under 800 lines and added unit coverage for package metadata versioning, `noxconfig` hooks/matrix keys, and CI/release workflow scripts.
 - `CONTEXT.md`, `docs/adr/0001-hybrid-uv-ptb11-build-matrix.md`, & `.gitignore`: Added build-matrix domain glossary, ADR-0001, and `.pi/` local state ignore.

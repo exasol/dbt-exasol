@@ -40,18 +40,23 @@ The CI workflow SHALL upload coverage (`.coverage`), lint (`.lint.json`), and se
 
 ### Requirement: Tag-Triggered Release
 
-The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify (and await via `gh run watch` if still running) that the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) on the tagged commit succeeded, build and publish via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. It SHALL ignore `pull_request` Fast Matrix runs, the release run itself, and unrelated workflows.
+The release workflow SHALL trigger on `vMAJOR.MINOR.PATCH` tags, verify (and await via `gh run watch` if still running) that the latest full-matrix CI workflow run (`push` or `schedule`) on the tagged commit succeeded, build and publish via `uv build` and `uv publish` without shared caches, and create a GitHub Release with generated notes. It SHALL ignore `pull_request` Fast Matrix runs, `workflow_dispatch` runs (whose inputs can reduce the matrix to a single combination), the release run itself, and unrelated workflows.
 
 #### Scenario: Version tag triggers release
 
-- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest full-matrix CI workflow run (`push`, `workflow_dispatch`, or `schedule`) on that commit succeeded (or completes with `success` while watched)
+- **WHEN** a tag matching pattern `v[0-9]+.[0-9]+.[0-9]+` is pushed and the latest full-matrix CI workflow run (`push` or `schedule`) on that commit succeeded (or completes with `success` while watched)
 - **THEN** the package is built without shared CI caches and published to PyPI
 - **AND** a GitHub Release is created with the tag name and attached build artifacts
 
 #### Scenario: Superseded cancelled CI run does not block release
 
-- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer full-matrix run (`push`, `workflow_dispatch`, or `schedule`) of the CI workflow on the same commit succeeded
+- **WHEN** an earlier CI run on the tagged commit was cancelled or failed, and a newer full-matrix run (`push` or `schedule`) of the CI workflow on the same commit succeeded
 - **THEN** the release CI verification gate evaluates the latest qualifying CI workflow run and allows the release to proceed
+
+#### Scenario: Manual dispatch does not satisfy the release gate
+
+- **WHEN** the latest full-matrix run (`push` or `schedule`) on the tagged commit failed or does not exist, and a newer `workflow_dispatch` run on the same commit succeeded
+- **THEN** the release CI verification gate ignores the `workflow_dispatch` run and blocks the release
 
 #### Scenario: In-progress CI run is awaited before release
 

@@ -29,6 +29,8 @@ concurrency:
   cancel-in-progress: true
 
 # Deny all token permissions by default; each job grants only what it needs.
+# Cache and artifact actions use the runner's own runtime token, so they need no
+# `actions` scope here.
 permissions: {}
 
 env:
@@ -50,7 +52,6 @@ jobs:
     permissions:
       contents: read # checkout of the repository
       pull-requests: read # dorny/paths-filter reads PR metadata
-      actions: write # dorny/paths-filter and actions/cache API access
     outputs:
       python-matrix: ${{ steps.matrix.outputs.matrix }}
       integration-matrix: ${{ steps.integration.outputs.matrix }}
@@ -157,7 +158,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read # checkout of the repository
-      actions: write # upload artifacts and cache
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.python-matrix) }}
@@ -170,7 +170,6 @@ jobs:
         uses: $/.github/actions/setup-env
         with:
           python-version: ${{ matrix.python_version }}
-          all-extras: "true"
 
       - name: Format Check
         run: mise run format-check
@@ -227,7 +226,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read # checkout of the repository
-      actions: write # upload artifacts and cache
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.integration-matrix) }}
@@ -287,7 +285,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # checkout of the repository for the Sonar scan
-      actions: write # download artifacts
     if: |
       always() &&
       needs.checks.result == 'success' &&
@@ -299,8 +296,6 @@ jobs:
 
       - name: Setup environment
         uses: $/.github/actions/setup-env
-        with:
-          all-extras: "true"
 
       - name: Download Artifacts
         uses: actions/download-artifact@v6

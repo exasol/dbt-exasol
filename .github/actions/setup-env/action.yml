@@ -10,10 +10,6 @@ inputs:
     description: Whether to sync uv project dependencies ("true" or "false")
     required: false
     default: "true"
-  all-extras:
-    description: Whether to pass --all-extras to mise run sync ("true" or "false")
-    required: false
-    default: "false"
 
 runs:
   using: composite
@@ -48,13 +44,8 @@ runs:
       shell: bash
       env:
         PYTHON_VERSION: ${{ inputs.python-version }}
-        ALL_EXTRAS: ${{ inputs.all-extras }}
       run: |
         if [[ -n "$PYTHON_VERSION" ]]; then
           export UV_PYTHON="$PYTHON_VERSION"
         fi
-        if [[ "$ALL_EXTRAS" == "true" ]]; then
-          mise run sync -- --all-extras
-        else
-          mise run sync
-        fi
+        mise run sync

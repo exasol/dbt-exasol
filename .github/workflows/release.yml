@@ -20,6 +20,7 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    cache-mode: none # a release must never restore or save shared CI caches
     permissions:
       contents: write # create the GitHub release for the tag
       actions: read # Verify CI Passed reads CI run conclusions
@@ -28,10 +29,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # A release must never consume shared CI caches, so caching stays off in
-      # this job: there is no `actions/cache` step and `setup-uv` is told not to
-      # use its built-in cache (`enable-cache: false`, which also keeps zizmor's
-      # `cache-poisoning` audit quiet on this tag-push trigger).
+      # `cache-mode: none` on this job blocks all cache access. `setup-uv` is
+      # also told not to use its built-in cache (`enable-cache: false`), which
+      # keeps zizmor's `cache-poisoning` audit quiet on this tag-push trigger.
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
         with:
@@ -41,11 +41,12 @@ jobs:
         run: uv build
 
       # The gate inspects only full-matrix CI workflow (`ci.yml`) runs on the
-      # tagged commit (`push`, `workflow_dispatch`, or `schedule`). It excludes
-      # `pull_request` Fast Matrix runs and never counts the in-progress Release
-      # run itself. If the latest qualifying CI run is still queued or in
-      # progress (for example when a commit and tag are pushed together),
-      # `gh run watch` waits for completion before requiring `success`.
+      # tagged commit (`push` or `schedule`). It excludes `pull_request` Fast
+      # Matrix runs, `workflow_dispatch` runs (their inputs can reduce the matrix
+      # to a single cell, and the run list does not expose those inputs), and the
+      # in-progress Release run itself. If the latest qualifying CI run is still
+      # queued or in progress (for example when a commit and tag are pushed
+      # together), `gh run watch` waits for completion before requiring `success`.
       - name: Verify CI Passed
         env:
           HEAD_SHA: ${{ github.sha }}
@@ -55,7 +56,7 @@ jobs:
             --commit "$HEAD_SHA" \
             --limit 20 \
             --json databaseId,event,status,conclusion \
-            --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")][0] // empty')"
+            --jq '[.[] | select(.event == "push" or .event == "schedule")][0] // empty')"
 
           if [ -z "$latest_run" ]; then
             echo "CI must pass before release: commit=$HEAD_SHA ci_run=missing"
